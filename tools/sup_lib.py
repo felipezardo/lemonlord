@@ -1,6 +1,6 @@
 """Funções comuns para extrair suplementos (ver SUPLEMENTOS.md). Defina SDL_PDF antes de importar."""
 import re,json,unicodedata,os
-from build_paths import tokens,parse,clean
+from build_paths import tokens,parse,clean,_juntar
 from build_spells import HDR
 import export_trilhas as ex
 na=lambda s:unicodedata.normalize("NFD",s.lower()).encode("ascii","ignore").decode()
@@ -14,7 +14,7 @@ def fundir_inline(blk):
     out=[];i=0
     while i<len(blk):
         k,t=blk[i]; prox=blk[i+1][1] if i+1<len(blk) and blk[i+1][0]=='T' else ""
-        if k=='B' and out and out[-1][0]=='T' and (t[:1].islower() or prox[:1] in "(,.;)" or prox[:1].islower()) and not re.match(r"^d\d",t) and t!="Imune":
+        if k=='B' and out and out[-1][0]=='T' and (t[:1].islower() or prox[:1] in "(,.;)" or prox[:1].islower()) and not re.match(r"^d\d",t) and t!="Imune" and not re.match(r"^(Percepção|Defesa|Vida|Taxa de Cura|Tamanho|Velocidade|Poder|Dano|Insanidade|Corrupção|Características|Atributos)\b",t):
             out[-1]=('T',out[-1][1]+" "+t+((" "+prox) if prox else "")); i+=2 if prox else 1; continue
         out.append((k,t)); i+=1
     return out
@@ -36,10 +36,10 @@ def trilhas(pages):
     return ex.converter({"auto":raw},spells={})
 
 HDR2=re.compile(r"^(ATAQUE|UTILITÁRIO)\s+(?:(?:DE|DA|DO|DOS|DAS)\s+)?([A-ZÀ-ÚÇ\s\-]+?)\s+(\d+)\s*(.*)$")
-ROT=r"^(Duração|Alvo|Alvos|Área|Requisitos?|Gatilho|Ação|Efeito|Rolagem de Ataque 20\+|Sacrifício|Permanência|Desencadeada|Concentração|Especial)"
+ROT=r"(?i:^(Duração|Alvos?|Área|Requisitos?|Gatilho|Ação|Efeito|Rolagem de Ataque 20\+|Sacrifício|Permanência|Desencadead[ao]|Concentração|Especial))"
 def _titulo(s): 
     s=s.strip().title()
-    for a,b in ((" De "," de "),(" Da "," da "),(" Do "," do "),(" Dos "," dos "),(" Das "," das "),(" E "," e "),(" Em "," em "),(" Para "," para "),(" A "," a "),(" O "," o "),(" Ao "," ao ")): s=s.replace(a,b)
+    for p in ("De","Da","Do","Dos","Das","E","Em","Para","A","O","Ao","Os","As","Pela","Pelo","Pelas","Pelos","Com","Por","No","Na","Nos","Nas","Um","Uma","Ou"): s=s.replace(" "+p+" "," "+p.lower()+" ")
     return s
 def feiticos(pages):
     """Feitiços em dois estilos: (A) '<NOME> ATAQUE DE X n [Alvo]' em um único token em negrito; (B) nome em negrito + linha 'ATAQUE DE X n'."""
@@ -48,9 +48,13 @@ def feiticos(pages):
         nonlocal cur
         if cur: out.append(cur); cur=None
     for pn,k,t in tokens(list(pages)):
-        if k=='H': fecha(); pend=None; continue
+        if k=='H':
+            fecha(); pend=None if re.match(r"(?i)^feiti[çc]os de",t) else t; continue
         if k=='B':
             m=HDR.match(t)
+            m2=HDR2.match(t) if (pend and not m) else None
+            if m2:
+                fecha(); cur={"nome":_titulo(pend),"tipo":m2.group(1).capitalize(),"trad":_titulo(m2.group(2)),"grau":int(m2.group(3)),"texto":(re.sub(r"[:\s]+$","",m2.group(4))+": ") if m2.group(4) else "","pag":pn}; pend=None; continue
             if m:
                 fecha(); cur={"nome":_titulo(m.group(1)),"tipo":m.group(2).capitalize(),"trad":_titulo(m.group(3)),"grau":int(m.group(4)),"texto":(re.sub(r"[:\s]+$","",m.group(5))+": ") if m.group(5) else "","pag":pn}; pend=None; continue
             if cur is not None and re.match(ROT,t): cur["texto"]+=("\n" if cur["texto"] and not cur["texto"].endswith(": ") else "")+t+": "; continue
@@ -58,6 +62,9 @@ def feiticos(pages):
             elif cur is not None: cur["texto"]+=("" if cur["texto"].endswith(": ") or not cur["texto"] else " ")+t
             continue
         # T
+        mA=HDR.match(t)
+        if mA:
+            fecha(); cur={"nome":_titulo(mA.group(1)),"tipo":mA.group(2).capitalize(),"trad":_titulo(mA.group(3)),"grau":int(mA.group(4)),"texto":(re.sub(r"[:\s]+$","",mA.group(5))+": ") if mA.group(5) else "","pag":pn}; pend=None; continue
         m=HDR2.match(t) if pend else None
         if m:
             fecha(); cur={"nome":_titulo(pend),"tipo":m.group(1).capitalize(),"trad":_titulo(m.group(2)),"grau":int(m.group(3)),"texto":(re.sub(r"[:\s]+$","",m.group(4))+": ") if m.group(4) else "","pag":pn}; pend=None; continue
@@ -93,7 +100,9 @@ def dedup(items,chave):
     return out
 def limpar(x):
     """Espaços antes de pontuação (resíduo de negrito inline) e parênteses."""
-    if isinstance(x,str): return re.sub(r"\(\s+","(",re.sub(r"\s+([.,;:!?)])",r"\1",x))
+    if isinstance(x,str):
+        x=re.sub(r"([A-Za-zÀ-ú]+)(?:-\s+|\s+-\s+)([a-zà-ú]+)([^\sA-Za-zÀ-ú]*)",_juntar,x)
+        return re.sub(r"\(\s+","(",re.sub(r"\s+([.,;:!?)])",r"\1",x))
     if isinstance(x,list): return [limpar(i) for i in x]
     if isinstance(x,dict): return {k:limpar(v) for k,v in x.items()}
     return x

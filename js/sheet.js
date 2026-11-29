@@ -19,6 +19,7 @@
     const fonteTag = (x) => (x.fonte && x.fonte !== "Livro Básico" ? h("small", { class: "fonte" }, "Fonte: " + x.fonte) : null);
     const carTxt = (car) => Object.entries(car || {}).map(([k, v]) => `${({ vida: "Vida", defesa: "Defesa", percepcao: "Percepção", velocidade: "Velocidade", poder: "Poder", cura: "Taxa de Cura", corrupcao: "Corrupção", insanidade: "Insanidade", tamanho: "Tamanho" })[k] || k} ${S.sinal(v)}`).join(", ");
 
+    const rolarAncGlobal = (a) => { const rol = {}; if (a.atrDados) { rol.atr = {}; Object.entries(a.atrDados).forEach(([k, e]) => { const r = S.dados.expr(e); rol.atr[k] = r ? r.total : a.atr[k]; }); } ["insanidade", "corrupcao"].forEach((k) => { if (a.dados && a.dados[k]) { const r = S.dados.expr(a.dados[k]); rol[k] = r ? r.total : 0; } }); return rol; };
     const atrTxt = (d) => Object.entries(d || {}).map(([k, v]) => `${S.ATR_NOME[k]} ${S.sinal(v)}`).join(", ");
     const dadosTxt = (d) => Object.entries(d || {}).map(([k, v]) => `${k === "insanidade" ? "Insanidade" : "Corrupção"} +${v}`).join(", ");
 
@@ -26,12 +27,23 @@
       let fecha;
       const bases = S.ancestralidades.filter((a) => a.tipo !== "sobreposicao"), sobres = S.ancestralidades.filter((a) => a.tipo === "sobreposicao");
       const nomeBase = (id) => (S.byId(S.ancestralidades, id) || { nome: id }).nome;
-      const iniciais = (a, so) => { f.insanidade = a.insanidade + ((so && f.sobreRolagem && f.sobreRolagem.insanidade) || 0); f.corrupcao = a.corrupcao + ((so && f.sobreRolagem && f.sobreRolagem.corrupcao) || 0); };
-      const escolher = (a) => { mut(() => { f.anc = a.id; f.ancEsc = {}; const so = S.byId(S.ancestralidades, f.sobre); if (so && !(so.base || []).includes(a.id)) { f.sobre = ""; f.sobreRolagem = {}; } iniciais(a, S.byId(S.ancestralidades, f.sobre)); }); fecha(); setTimeout(modalEscolhas, 200); };
-      const escolherSobre = (so) => {
+      const rolarAnc = (a) => { const rol = {}; if (a.atrDados) { rol.atr = {}; Object.entries(a.atrDados).forEach(([k, e]) => { const r = S.dados.expr(e); rol.atr[k] = r ? r.total : a.atr[k]; }); }
+        ["insanidade", "corrupcao"].forEach((k) => { if (a.dados && a.dados[k]) { const r = S.dados.expr(a.dados[k]); rol[k] = r ? r.total : 0; } }); return rol; };
+      const iniciais = (a, so) => { f.insanidade = a.insanidade + ((f.ancRolagem && f.ancRolagem.insanidade) || 0) + ((so && f.sobreRolagem && f.sobreRolagem.insanidade) || 0); f.corrupcao = a.corrupcao + ((f.ancRolagem && f.ancRolagem.corrupcao) || 0) + ((so && f.sobreRolagem && f.sobreRolagem.corrupcao) || 0); };
+      const escolher = async (a) => {
+        const so0 = S.byId(S.ancestralidades, f.sobre);
+        if (so0 && !(so0.base || []).includes(a.id)) {
+          const ok = await S.confirmarRestricao({ titulo: `Trocar a base para ${a.nome}?`, itens: [{ titulo: "Sobreposição incompatível", texto: `${so0.nome} é uma sobreposição para ${(so0.base || []).map(nomeBase).join(", ")}. Com ${a.nome} como base, a sobreposição será removida.`, livro: so0.intro, fonte: so0.fonte }], ok: "Trocar e remover a sobreposição" });
+          if (!ok) return;
+        }
+        mut(() => { f.anc = a.id; f.ancEsc = {}; f.ancRolagem = rolarAnc(a); const so = S.byId(S.ancestralidades, f.sobre); if (so && !(so.base || []).includes(a.id)) { f.sobre = ""; f.sobreRolagem = {}; } iniciais(a, S.byId(S.ancestralidades, f.sobre)); }); if (a.atrDados || a.dados) S.toast("Rolagens da ancestralidade: " + [...Object.entries((f.ancRolagem && f.ancRolagem.atr) || {}).map(([k, v]) => `${S.ATR_NOME[k]} ${v}`), f.ancRolagem.insanidade != null ? "Insanidade +" + f.ancRolagem.insanidade : "", f.ancRolagem.corrupcao != null ? "Corrupção +" + f.ancRolagem.corrupcao : ""].filter(Boolean).join(", ")); fecha(); setTimeout(modalEscolhas, 200); };
+      const escolherSobre = async (so) => {
         const a = S.byId(S.ancestralidades, f.anc);
         if (!a) { S.toast("Escolha primeiro a ancestralidade-base."); return; }
-        if (!(so.base || []).includes(a.id)) S.toast(`${so.nome} é uma sobreposição para ${(so.base || []).map(nomeBase).join(", ")}; o site vai avisar na ficha.`);
+        if (!(so.base || []).includes(a.id)) {
+          const ok = await S.confirmarRestricao({ titulo: `${so.nome} sobre ${a.nome}?`, itens: [{ titulo: "Ancestralidade-base fora da regra", texto: `${so.nome} é uma sobreposição para: ${(so.base || []).map(nomeBase).join(", ")}. Sua ancestralidade-base é ${a.nome}. Se continuar, os bônus da sobreposição serão aplicados mesmo assim e a ficha mostrará um alerta.`, livro: so.intro, fonte: so.fonte }] });
+          if (!ok) return;
+        }
         const rol = {}; Object.entries(so.dados || {}).forEach(([k, e]) => { const r = S.dados.expr(e); rol[k] = r ? r.total : 0; });
         mut(() => { f.sobre = so.id; f.sobreRolagem = rol; iniciais(a, so); });
         if (Object.keys(rol).length) S.toast("Rolagens da sobreposição: " + Object.entries(rol).map(([k, v]) => `${k === "insanidade" ? "Insanidade" : "Corrupção"} +${v}`).join(", "));
@@ -40,15 +52,16 @@
       const detalhe = (a) => { const so = a.tipo === "sobreposicao";
         S.modal({ titulo: a.nome, largura: "md", corpo: h("div", {}, fonteTag(a), so ? h("p", { class: "dica" }, `Sobreposição para: ${(a.base || []).map(nomeBase).join(", ")}`) : null, h("p", {}, a.desc),
           so && a.intro ? h("p", { class: "texto-feit" }, a.intro) : null,
-          so ? h("p", { class: "dica" }, [atrTxt(a.atrDelta), carTxt(a.carDelta), dadosTxt(a.dados)].filter(Boolean).join(" · ")) : h("p", { class: "dica" }, `Força ${a.atr.forca} · Agilidade ${a.atr.agilidade} · Intelecto ${a.atr.intelecto} · Vontade ${a.atr.vontade} · Velocidade ${a.velocidade} · Tamanho ${a.tamanho.join(" ou ")}`),
+          so ? h("p", { class: "dica" }, [atrTxt(a.atrDelta), carTxt(a.carDelta), dadosTxt(a.dados)].filter(Boolean).join(" · ")) : h("p", { class: "dica" }, (a.atrDados ? `Força ${a.atrDados.forca} · Agilidade ${a.atrDados.agilidade} · Intelecto ${a.atrDados.intelecto} · Vontade ${a.atrDados.vontade}` : `Força ${a.atr.forca} · Agilidade ${a.atr.agilidade} · Intelecto ${a.atr.intelecto} · Vontade ${a.atr.vontade}`) + ` · Velocidade ${a.velocidade} · Tamanho ${a.tamanho.join(" ou ")}` + (a.dados ? " · " + dadosTxt(a.dados) : "")),
           a.idiomas ? [h("h3", {}, "Idiomas e profissões"), h("p", {}, a.idiomas)] : null, a.talentos.map((t) => h("div", {}, h("h3", {}, t.n), h("p", { class: "texto-feit" }, t.t))),
-          h("h3", {}, "Nível 4 — " + carTxt(a.nivel4.car)), a.nivel4.escolha ? h("p", {}, a.nivel4.escolha) : null, h("h3", {}, a.nivel4.talento.n), h("p", { class: "texto-feit" }, a.nivel4.talento.t),
+          a.niveisProprios ? [h("h3", {}, "Benefícios por nível (no lugar da trilha de Novato)"), Object.values(a.niveisProprios).sort((x, y) => x.n - y.n).map((n) => h("div", {}, h("h3", {}, `Nível ${n.n} — ${carTxt(n.car)}${n.esc ? " · atributos: +1 em " + n.esc : ""}${n.escolhaUm ? " · escolha um" : ""}`), n.nota ? h("p", { class: "dica" }, n.nota) : null, n.tal.map((x) => h("p", { class: "texto-feit" }, h("b", {}, x.n + ". "), x.t))))]
+            : [h("h3", {}, "Nível 4 — " + carTxt(a.nivel4.car)), a.nivel4.escolha ? h("p", {}, a.nivel4.escolha) : null, h("h3", {}, a.nivel4.talento.n), h("p", { class: "texto-feit" }, a.nivel4.talento.t)],
           (a.lore || []).map((l) => h("div", {}, h("h3", {}, l.t), h("p", { class: "texto-feit" }, l.x)))),
           acoes: [{ texto: "Fechar" }, { texto: "Escolher " + a.nome, classe: "primario", fn: () => (so ? escolherSobre(a) : escolher(a)) }] }); };
       const cartao = (a) => { const so = a.tipo === "sobreposicao", sel = so ? f.sobre === a.id : f.anc === a.id;
         return h("div", { class: "card-op card-uni" + (sel ? " sel" : ""), role: "button", tabindex: "0", "aria-label": "Ver detalhes de " + a.nome, onclick: () => detalhe(a), onkeydown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) detalhe(a); } },
           h("strong", {}, a.nome), fonteTag(a), h("span", { class: "teaser" }, a.desc),
-          h("small", {}, so ? `Sobre: ${(a.base || []).map(nomeBase).join(", ")}` : `For ${a.atr.forca} · Agi ${a.atr.agilidade} · Int ${a.atr.intelecto} · Von ${a.atr.vontade}`),
+          h("small", {}, so ? `Sobre: ${(a.base || []).map(nomeBase).join(", ")}` : (a.atrDados ? `For ${a.atrDados.forca} · Agi ${a.atrDados.agilidade} · Int ${a.atrDados.intelecto} · Von ${a.atrDados.vontade}` : `For ${a.atr.forca} · Agi ${a.atr.agilidade} · Int ${a.atr.intelecto} · Von ${a.atr.vontade}`)),
           h("div", { class: "card-acoes" }, h("button", { class: "btn peq", onclick: (e) => { e.stopPropagation(); detalhe(a); } }, "Detalhes"),
             h("button", { class: "btn peq primario", onclick: (e) => { e.stopPropagation(); so ? escolherSobre(a) : escolher(a); } }, sel ? "Escolhida" : "Escolher"))); };
       const baseAtual = S.byId(S.ancestralidades, f.anc);
@@ -56,6 +69,13 @@
         h("div", { class: "cards uniforme" }, sobres.map(cartao)), f.sobre ? h("button", { class: "btn peq perigo", onclick: () => { mut(() => { f.sobre = ""; f.sobreRolagem = {}; if (baseAtual) iniciais(baseAtual, null); }); fecha(); } }, "Remover sobreposição") : null] : [];
       fecha = S.modal({ titulo: "Ancestralidade", largura: "lg", corpo: h("div", {}, h("div", { class: "cards uniforme" }, bases.map(cartao)), secSobre) });
     }
+
+    const reqTrilhaOk = (t) => !t.requer || [calc.anc && calc.anc.nome, calc.sobre && calc.sobre.nome].filter(Boolean).some((n) => n.toLowerCase() === String(t.requer).toLowerCase());
+    const confirmaTrilha = async (t) => {
+      if (reqTrilhaOk(t)) return true;
+      const trecho = (t.desc.match(/[^.]*precisa ser[^.]*\./) || [""])[0].trim();
+      return S.confirmarRestricao({ titulo: `Escolher ${t.nome}?`, itens: [{ titulo: "Requisito da trilha", texto: `${t.nome} exige: ${t.requer}. Seu personagem não atende a esse requisito.`, livro: trecho, fonte: t.fonte }] });
+    };
 
     /* Trilhas: lista de cartões uniformes (nome + resumo curto) e tela de detalhes com benefícios recolhíveis */
     function modalTrilha(tier, rotulo) {
@@ -83,10 +103,10 @@
           h("h3", { class: "det-nome" }, t.nome), fonteTag(t), t.requer ? h("p", { class: "alerta-txt" }, "Requisito: " + t.requer) : null, sec ? h("p", { class: "dica" }, "Secundária: nível 7 = benefícios do nível 3; nível 10 = benefícios do nível 6.") : null,
           h("p", { class: "texto-feit" }, t.desc || ""),
           h("h3", {}, "Benefícios por nível"),
-          niveis.map((n, i) => h("details", { class: "nv-det" }, h("summary", {}, h("b", {}, `Nível ${n.n}`), h("span", {}, [carTxt(n.car), n.esc ? `atributos: +1 em ${n.esc}` : "", n.tal.length ? n.tal.map((x) => x.n).join(", ") : ""].filter(Boolean).join(" · "))),
+          niveis.map((n, i) => h("details", { class: "nv-det" }, h("summary", {}, h("b", {}, `Nível ${n.n}`), h("span", {}, [carTxt(n.car), n.atrFixos ? `${n.atrFixos.map((a) => S.ATR_NOME[a]).join(", ")} +1` : "", n.esc ? `atributos: +1 em ${n.esc}` : "", n.tal.length ? n.tal.map((x) => x.n).join(", ") : ""].filter(Boolean).join(" · "))),
             n.tal.map((x) => h("p", {}, h("b", {}, x.n + ". "), x.t)), n.idi ? h("p", { class: "peq" }, n.idi) : null)),
           h("div", { class: "detalhe-acoes" }, h("button", { class: "btn", onclick: () => { detalheV.hidden = true; listaV.hidden = false; } }, "Voltar"),
-            h("button", { class: "btn primario", onclick: () => { mut(() => (f.trilhas[tier] = t.id)); fecha(); setTimeout(modalEscolhas, 200); } }, f.trilhas[tier] === t.id ? "Manter esta trilha" : "Escolher esta trilha"))));
+            h("button", { class: "btn primario", onclick: async () => { if (!(await confirmaTrilha(t))) return; mut(() => (f.trilhas[tier] = t.id)); fecha(); setTimeout(modalEscolhas, 200); } }, f.trilhas[tier] === t.id ? "Manter esta trilha" : "Escolher esta trilha"))));
         listaV.hidden = true; detalheV.hidden = false; detalheV.closest(".modal-corpo").scrollTop = 0;
       }
       fecha = S.modal({ titulo: "Trilha de " + rotulo, largura: "lg", corpo: h("div", {}, listaV, detalheV),
@@ -96,7 +116,7 @@
 
     function modalEscolhas() {
       const c = S.calcular(f); const box = h("div", { class: "escolhas" });
-      const botoesAtr = (sel, max, fn) => h("div", { class: "grupo-btn" }, S.ATR.map(([k, n]) => h("button", { class: "btn peq" + (sel.includes(k) ? " primario" : ""), "aria-pressed": sel.includes(k), onclick: () => { let s = sel.slice(); if (s.includes(k)) s = s.filter((x) => x !== k); else s.push(k); fn(s); redraw(); } }, n)));
+      const botoesAtr = (sel, max, fn) => h("div", { class: "grupo-btn" }, S.ATR.map(([k, n]) => h("button", { class: "btn peq" + (sel.includes(k) ? " primario" : ""), "aria-pressed": sel.includes(k), onclick: async () => { let s = sel.slice(); if (s.includes(k)) s = s.filter((x) => x !== k); else { if (s.length >= max && !(await S.confirmarRestricao({ titulo: "Marcar mais do que o permitido?", itens: [{ titulo: "Limite de escolhas", texto: `Este benefício permite ${max} escolha(s) e você já marcou ${s.length}. As marcas extras são ignoradas nos cálculos.` }] }))) return; s.push(k); } fn(s); redraw(); } }, n)));
       function redraw() {
         const cc = S.calcular(f); box.replaceChildren();
         const anc = cc.anc;
@@ -117,10 +137,14 @@
         for (const d of cc.dups) box.append(h("section", {}, h("h3", {}, `Talento repetido: ${d.nome}`), h("p", { class: "dica" }, "Você já possui este talento (vindo da trilha secundária). Escolha uma opção:"),
           h("div", { class: "grupo-btn" }, [["atributo", "+1 em um atributo e uma profissão"], ["tradicao", "Descobrir uma tradição"], ["feitico", "Aprender um feitiço"]].map(([v, n]) => h("button", { class: "btn peq" + (d.escolha === v ? " primario" : ""), onclick: () => { f.escolhas[d.chave] = v; redraw(); } }, n))),
           d.escolha === "atributo" ? botoesAtr(f.picks[d.chave] || [], 1, (s2) => (f.picks[d.chave] = s2)) : null));
+        if (anc && (anc.atrDados || anc.dados)) box.append(h("section", {}, h("h3", {}, `Valores rolados de ${anc.nome}`), h("p", { class: "dica" }, [anc.atrDados ? Object.entries((f.ancRolagem && f.ancRolagem.atr) || {}).map(([k, v]) => `${S.ATR_NOME[k]} ${v}`).join(", ") : "", f.ancRolagem && f.ancRolagem.insanidade != null ? `Insanidade +${f.ancRolagem.insanidade}` : "", f.ancRolagem && f.ancRolagem.corrupcao != null ? `Corrupção +${f.ancRolagem.corrupcao}` : ""].filter(Boolean).join(" · ") || "Sem valores rolados."),
+          h("button", { class: "btn peq", onclick: async () => { if (!(await S.confirmar("Rolar novamente?", "Os atributos, a Insanidade e a Corrupção iniciais serão rolados de novo e substituirão os valores atuais.", "Rolar de novo"))) return; f.ancRolagem = rolarAncGlobal(anc); f.insanidade = anc.insanidade + (f.ancRolagem.insanidade || 0); f.corrupcao = anc.corrupcao + (f.ancRolagem.corrupcao || 0); redraw(); } }, "Rolar novamente")));
+        for (const o of cc.opcoesNivel) box.append(h("section", {}, h("h3", {}, o.fonte), h("p", { class: "dica" }, "Você ganha um dos seguintes benefícios: escolha um."),
+          o.det.map((x) => h("details", { class: "op-tal" }, h("summary", {}, h("button", { class: "btn peq" + (o.escolhido === x.n ? " primario" : ""), "aria-pressed": o.escolhido === x.n, onclick: (ev) => { ev.preventDefault(); f.opcoesNivel[o.chave] = x.n; redraw(); } }, x.n)), h("p", { class: "peq" }, x.t)))));
         for (const e of cc.escolhasTal) {
           const sel = f.talEsc[e.chave] || [];
           box.append(h("section", {}, h("h3", {}, `${e.nome} — ${e.fonte}`), h("p", { class: "dica" }, `Escolha ${e.max} (${sel.length}/${e.max}).`),
-            S.talentosEscolha[e.kind].map((o) => h("details", { class: "op-tal" }, h("summary", {}, h("button", { class: "btn peq" + (sel.includes(o.n) ? " primario" : ""), "aria-pressed": sel.includes(o.n), onclick: (ev) => { ev.preventDefault(); let s2 = sel.slice(); if (s2.includes(o.n)) s2 = s2.filter((x) => x !== o.n); else s2.push(o.n); f.talEsc[e.chave] = s2; redraw(); } }, o.n)), h("p", { class: "peq" }, o.t)))));
+            S.talentosEscolha[e.kind].map((o) => h("details", { class: "op-tal" }, h("summary", {}, h("button", { class: "btn peq" + (sel.includes(o.n) ? " primario" : ""), "aria-pressed": sel.includes(o.n), onclick: async (ev) => { ev.preventDefault(); let s2 = sel.slice(); if (s2.includes(o.n)) s2 = s2.filter((x) => x !== o.n); else { if (s2.length >= e.max && !(await S.confirmarRestricao({ titulo: "Marcar mais do que o permitido?", itens: [{ titulo: "Limite de escolhas", texto: `${e.nome} permite ${e.max} escolha(s) e você já marcou ${s2.length}. As extras são ignoradas nos cálculos.` }] }))) return; s2.push(o.n); } f.talEsc[e.chave] = s2; redraw(); } }, o.n)), h("p", { class: "peq" }, o.t)))));
         }
         if (cc.mag.total || cc.mag.usado) box.append(h("section", {}, h("h3", {}, "Magia"), h("p", { class: "dica" }, `Tradições e feitiços: ${cc.mag.usado}/${cc.mag.total} escolhas feitas.`), h("button", { class: "btn peq primario", onclick: () => modalMagia() }, "Abrir Magia")));
         if (!box.children.length) box.append(h("p", {}, "Nenhuma escolha disponível ainda."));
@@ -146,14 +170,15 @@
     function modalEquip(aba = "Armas") {
       const corpo = h("div", {}); const act = (fn) => { mut(fn); desenha(); }; const abas = ["Armas", "Armaduras", "Escudos", "Itens", "Personalizado"]; let busca = "";
       const fecha = S.modal({ titulo: "Equipamento", corpo, largura: "lg" });
-      const aviso = (req) => { const m = /(\d+)/.exec(req || ""); if (m && calc.atrs.forca.v < +m[1] && !/Agilidade/.test(req)) S.toast(`Atenção: requer Força ${m[1]}+ (você tem ${calc.atrs.forca.v}).`); };
+      const forcaOk = (n) => !n || calc.atrs.forca.v >= n;
       const linha = (titulo, sub, botao) => h("div", { class: "item-cat" }, h("div", {}, h("strong", {}, titulo), h("small", {}, sub)), botao);
       function desenha() {
         const q = busca.toLowerCase(); let lista = [];
-        if (aba === "Armas") lista = S.armas.filter((a) => a.cat !== "Escudo" && a.nome.toLowerCase().includes(q)).map((a) => linha(a.nome, `${a.dano} · ${a.maos} · ${a.prop} · ${a.preco} · disp. ${a.disp} · ${a.cat}${a.req ? " · requer " + a.req : ""}`, h("button", { class: "btn peq", onclick: () => { aviso(a.req); act(() => f.armas.push({ uid: S.uid(), id: a.id, nome: a.nome, dano: a.dano, prop: a.prop, cat: a.cat })); S.toast("Arma adicionada"); } }, "Adicionar")));
-        if (aba === "Armaduras") lista = S.armaduras.map((a) => linha(a.nome, `${a.tipo} · Defesa ${a.def != null ? a.def : "Agilidade" + (a.bonus ? " +" + a.bonus : "")} · ${a.preco} · disp. ${a.disp}${a.req ? " · requer Força " + a.req + "+" : ""}`, h("button", { class: "btn peq" + (f.armadura === a.id ? " primario" : ""), onclick: () => { aviso("Força " + a.req); act(() => (f.armadura = f.armadura === a.id ? "" : a.id)); } }, f.armadura === a.id ? "Tirar" : "Vestir")));
-        if (aba === "Escudos") lista = [linha("Sem escudo", f.escudo ? "" : "Nenhum escudo equipado", h("button", { class: "btn peq", disabled: !f.escudo, onclick: () => act(() => (f.escudo = "")) }, "Sem escudo"))].concat(S.armas.filter((a) => a.cat === "Escudo").map((a) => linha(a.nome, `${a.prop} · ${a.preco}`, h("button", { class: "btn peq" + (f.escudo === a.id ? " primario" : ""), onclick: () => { act(() => (f.escudo = f.escudo === a.id ? "" : a.id)); } }, f.escudo === a.id ? "Retirar" : "Equipar"))));
+        if (aba === "Armas") lista = S.armas.filter((a) => a.cat !== "Escudo" && a.nome.toLowerCase().includes(q)).map((a) => linha(a.nome, `${a.dano} · ${a.maos} · ${a.prop} · ${a.preco} · disp. ${a.disp} · ${a.cat}${a.req ? " · requer " + a.req : ""}`, h("button", { class: "btn peq", onclick: async () => { if (!calc.reqArma(a) && !(await S.confirmarRestricao({ titulo: `Adicionar ${a.nome}?`, itens: [{ titulo: "Requisito da arma", texto: `${a.nome} requer ${a.req}. O personagem tem Força ${calc.atrs.forca.v} e Agilidade ${calc.atrs.agilidade.v}.`, livro: S.regras.arma, fonte: "Livro Básico" }] }))) return; act(() => f.armas.push({ uid: S.uid(), id: a.id, nome: a.nome, dano: a.dano, prop: a.prop, cat: a.cat })); S.toast("Arma adicionada"); } }, "Adicionar")));
+        if (aba === "Armaduras") lista = S.armaduras.map((a) => linha(a.nome, `${a.tipo} · Defesa ${a.def != null ? a.def : "Agilidade" + (a.bonus ? " +" + a.bonus : "")} · ${a.preco} · disp. ${a.disp}${a.req ? " · requer Força " + a.req + "+" : ""}`, h("button", { class: "btn peq" + (f.armadura === a.id ? " primario" : ""), onclick: async () => { if (f.armadura !== a.id && !forcaOk(a.req) && !(await S.confirmarRestricao({ titulo: `Vestir ${a.nome}?`, itens: [{ titulo: "Requisito de Força da armadura", texto: `${a.nome} exige Força ${a.req}. O personagem tem Força ${calc.atrs.forca.v}.`, livro: S.regras.armadura, fonte: "Livro Básico" }] }))) return; act(() => (f.armadura = f.armadura === a.id ? "" : a.id)); } }, f.armadura === a.id ? "Tirar" : "Vestir")));
+        if (aba === "Escudos") lista = [linha("Sem escudo", f.escudo ? "" : "Nenhum escudo equipado", h("button", { class: "btn peq", disabled: !f.escudo, onclick: () => act(() => (f.escudo = "")) }, "Sem escudo"))].concat(S.armas.filter((a) => a.cat === "Escudo").map((a) => linha(a.nome, `${a.prop} · ${a.preco}`, h("button", { class: "btn peq" + (f.escudo === a.id ? " primario" : ""), onclick: async () => { if (f.escudo !== a.id && !calc.reqArma(a) && !(await S.confirmarRestricao({ titulo: `Equipar ${a.nome}?`, itens: [{ titulo: "Requisito de Força do escudo", texto: `${a.nome} requer Força ${a.reqN} ou maior. O personagem tem Força ${calc.atrs.forca.v}.` }] }))) return; act(() => (f.escudo = f.escudo === a.id ? "" : a.id)); } }, f.escudo === a.id ? "Retirar" : "Equipar"))));
         if (aba === "Itens") lista = S.itens.filter((i) => i.nome.toLowerCase().includes(q)).map((i) => linha(i.nome, [i.cat, i.preco, i.disp].filter(Boolean).join(" · ") + (i.desc ? " — " + i.desc : ""), h("button", { class: "btn peq", onclick: () => { act(() => { const e = f.equip.find((x) => x.nome === i.nome); if (e) e.qtd++; else f.equip.push({ uid: S.uid(), nome: i.nome, qtd: 1 }); }); S.toast("Item adicionado"); } }, "Adicionar")));
+        if (aba === "Inicial") lista = S.equipInicial.map((e) => h("div", { class: "item-cat" }, h("div", {}, h("strong", {}, e.titulo), fonteTag(e), h("p", { class: "dica" }, "Equipamento inicial por nível de riqueza (texto do livro):"), h("ul", { class: "avisos" }, Object.entries(e.niveis).map(([n, t]) => h("li", { class: "aviso nota" }, h("b", {}, n), t))))));
         if (aba === "Personalizado") {
           const n = h("input", { type: "text", placeholder: "Nome" }), d = h("input", { type: "text", placeholder: "Dano (ex.: 1d6+1) — vazio para item comum" });
           lista = [h("div", { class: "form-col" }, n, d, h("button", { class: "btn primario", onclick: () => { if (!n.value.trim()) return; const dm = d.value.trim(); if (dm && !S.dados.expr(dm)) return S.toast("Dano inválido"); act(() => (dm ? f.armas.push({ uid: S.uid(), nome: n.value.trim(), dano: dm, prop: "", cat: "Personalizada" }) : f.equip.push({ uid: S.uid(), nome: n.value.trim(), qtd: 1 }))); n.value = d.value = ""; } }, "Adicionar"))];
@@ -198,6 +223,14 @@
       S.modal({ titulo: "Avisos e notas", largura: "md", corpo: h("div", {}, h("p", { class: "dica" }, "O site não bloqueia nenhuma escolha: ele apenas avisa quando algo parece fora das regras do livro, para você (e o Mestre) decidirem."), listaAvisos(calc.avisos, "Tudo em ordem: nenhuma inconsistência encontrada.")) });
     }
 
+    function explicaFora(c) {
+      const M = c.mag, livres = M.slots.length - M.usado;
+      if (!M.slots.length) return "Nenhuma trilha ou ancestralidade deste personagem concede tradições ou feitiços (ou o nível ainda não alcançou esses benefícios).";
+      if (livres <= 0) return `Todas as ${M.total} escolha(s) de magia concedidas pelas trilhas já estão em uso.`;
+      const regs = M.slots.filter((x) => x.restr || x.rel || x.solo || x.obrig).map((x) => `${x.fonte}: ${[x.obrig ? "só tradição" : "", x.solo ? "só feitiço" : "", x.restr ? "apenas " + x.restr.join(", ") : "", x.rel ? "tradição da religião" + (M.religT ? " (" + M.religT.join(", ") + ")" : "") : ""].filter(Boolean).join("; ")}`);
+      return `Restam ${livres} escolha(s), mas nenhuma delas aceita esta opção.` + (regs.length ? " Restrições das escolhas: " + regs.join(" | ") + "." : "");
+    }
+
     function modalMagia(aba = "Tradições") {
       const corpo = h("div", { class: "magia-ed" }); let busca = "", ftrad = "";
       S.modal({ titulo: "Magia", corpo, largura: "lg", aoFechar: render });
@@ -216,7 +249,11 @@
             return h("div", { class: "card-op" + (tem ? " sel" : "") }, h("strong", {}, t.nome),
               h("small", {}, `${t.atr === "ambos" ? "Intelecto ou Vontade" : S.ATR_NOME[t.atr]}${t.trevas ? " · magia das trevas" : ""}${t.menor ? " · tradição menor (até o grau " + (t.grauMax || 3) + ")" : ""}${dela ? " · da sua religião" : ""}`), t.nota ? h("details", { class: "nota-trad", onclick: (e) => e.stopPropagation() }, h("summary", {}, "Sobre a tradição"), h("p", { class: "peq" }, t.nota)) : null, fonteTag(t),
               fora ? h("small", { class: "fora" }, "fora das concessões atuais") : null,
-              h("button", { class: "btn peq" + (tem ? "" : " primario"), onclick: () => {
+              h("button", { class: "btn peq" + (tem ? "" : " primario"), onclick: async () => {
+                if (!tem) { const its = [];
+                  if (fora) its.push({ titulo: "Fora das concessões de magia", texto: explicaFora(S.calcular(f)), livro: S.regras.descobrir, fonte: "Livro Básico" });
+                  if (t.menor) its.push({ titulo: "Tradição menor", texto: `${t.nome} é uma tradição menor, normalmente liberada só por certas trilhas, ancestralidades ou terras.`, livro: t.nota, fonte: t.fonte });
+                  if (its.length && !(await S.confirmarRestricao({ titulo: `Descobrir ${t.nome}?`, itens: its }))) return; }
                 if (tem) f.tradicoes = f.tradicoes.filter((x) => x !== t.nome);
                 else { f.tradicoes.push(t.nome); if (t.trevas) { f.corrupcao = (+f.corrupcao || 0) + 1; S.toast("Magia das trevas: +1 Corrupção"); } S.toast("Tradição descoberta: você também aprende um feitiço de grau 0 dela."); }
                 desenha(); } }, tem ? "Esquecer" : "Descobrir"));
@@ -231,7 +268,11 @@
               const gratis = x.grau === 0 && M.livreDisp(x.trad) > 0, alto = x.grau > c.poder, fora = !gratis && !M.cabe({ t: "spell", trad: x.trad, nome: x.nome });
               return h("div", { class: "item-cat" }, h("div", {}, h("button", { class: "tal-n", onclick: () => modalFeitico(x) }, x.nome),
                 h("small", {}, `${x.tipo} · ${x.trad} · grau ${x.grau}`, gratis ? " · gratuito (descoberta da tradição)" : ""), alto ? h("small", { class: "fora" }, `grau acima do seu Poder (${c.poder})`) : null, fora ? h("small", { class: "fora" }, "fora das concessões atuais") : null),
-                h("button", { class: "btn peq primario", onclick: () => {
+                h("button", { class: "btn peq primario", onclick: async () => {
+                  const its = [];
+                  if (alto) its.push({ titulo: "Grau acima do Poder", texto: `${x.nome} é um feitiço de grau ${x.grau}, e o Poder do personagem é ${c.poder}. Ele ficará sem conjurações até o Poder aumentar.`, livro: S.regras.aprender, fonte: "Livro Básico" });
+                  if (fora) its.push({ titulo: "Fora das concessões de magia", texto: explicaFora(S.calcular(f)), livro: S.regras.aprender, fonte: "Livro Básico" });
+                  if (its.length && !(await S.confirmarRestricao({ titulo: `Aprender ${x.nome}?`, itens: its }))) return;
                   f.magias.push({ uid: S.uid(), id: x.id });
                   const l = S.tradicoesInfo.find((t) => t.nome === x.trad);
                   if (l && l.trevas) { const n = f.magias.filter((m) => { const sp = S.feiticos.find((z) => z.id === m.id); return sp && S.tradicoesInfo.find((t) => t.nome === sp.trad).trevas; }).length; const d6 = S.dados.d(6); if (d6 < n) { f.corrupcao = (+f.corrupcao || 0) + 1; S.toast(`Magia das trevas: d6 = ${d6} (< ${n}) → +1 Corrupção`); } else S.toast(`Magia das trevas: d6 = ${d6}; sem Corrupção.`); }
@@ -301,6 +342,7 @@
       const c = calc, anc = c.anc;
       const painel = (cls, titulo, box, ...k) => h("section", { class: "p " + cls, style: box, "aria-label": titulo }, h("h2", { class: "p-tit" }, titulo), ...k);
       const trilhaBtn = (tier, rot, min) => { const t = S.byId(S.trilhas, f.trilhas[tier]); const bloq = f.nivel < min;
+        if (tier === "novato" && anc && anc.niveisProprios) return h("div", { class: "p trilha", style: pct(350, 106, 590, 136) }, h("button", { class: "btn-campo", title: "Ancestralidade Poderosa: no lugar da trilha de Novato", onclick: () => S.toast(`${anc.nome}: os benefícios da ancestralidade substituem a trilha de Novato.`) }, `${anc.nome} (ancestralidade)`));
         return h("div", { class: "p trilha", style: tier === "novato" ? pct(350, 106, 590, 136) : tier === "especialista" ? pct(350, 171, 590, 201) : pct(350, 244, 590, 274) },
           h("button", { class: "btn-campo" + (t ? "" : " sem-valor"), title: bloq ? `Benefícios a partir do nível ${min}` : "", onclick: () => modalTrilha(tier, rot) }, t ? t.nome : "Escolher" + (bloq ? ` (nível ${min})` : ""))); };
 

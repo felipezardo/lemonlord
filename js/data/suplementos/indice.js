@@ -4,4 +4,6 @@
 window.SDL = window.SDL || {};
 SDL.suplementosIndice = [
   "tumbas-da-desolacao.js",
+  "uma-morte-gloriosa.js",
+  "a-fome-no-vazio.js",
 ];

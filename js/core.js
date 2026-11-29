@@ -86,6 +86,17 @@ window.SDL = window.SDL || {};
         acoes: [{ texto: "Cancelar" }, { texto: ok, classe: perigo ? "perigo" : "primario", fn: () => { res(true); } }] });
     });
 
+  /* Padrão do projeto: nada é bloqueado; toda escolha que contraria uma restrição pede confirmação explicando a regra.
+     itens: [{titulo, texto (explicação), livro (trecho verbatim), fonte}] -> Promise<boolean> */
+  S.confirmarRestricao = ({ titulo = "Confirmar escolha", itens = [], ok = "Continuar mesmo assim" }) =>
+    new Promise((res) => {
+      let resp = false;
+      const corpo = h("div", { class: "restricao" }, h("p", { class: "dica" }, "O site não bloqueia escolhas fora das regras, mas esta contraria uma restrição. Tem certeza?"),
+        itens.map((i) => h("div", { class: "rest-item" }, h("h3", {}, i.titulo || "Restrição"), h("p", {}, i.texto),
+          i.livro ? h("blockquote", { class: "rest-livro" }, h("small", {}, "No livro" + (i.fonte ? ` (${i.fonte})` : "") + ":"), h("p", {}, i.livro)) : null)));
+      S.modal({ titulo, corpo, largura: "md", aoFechar: () => res(resp), acoes: [{ texto: "Voltar" }, { texto: ok, classe: "primario", fn: () => { resp = true; } }] });
+    });
+
   /* ---------- Tema (sol/lua) ---------- */
   const SOL = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><g stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.9 1.9M16.8 16.8l1.9 1.9M5.3 18.7l1.9-1.9M16.8 7.2l1.9-1.9"/></g></svg>';
   const LUA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a.7.7 0 0 0-.9-.9A10 10 0 1 0 21.4 15.5a.7.7 0 0 0-.9-.9z"/></svg>';
@@ -123,7 +134,7 @@ window.SDL = window.SDL || {};
     },
     excluir(id) { this.gravarTodas(this.lista().filter((f) => f.id !== id)); },
     nova() {
-      return { id: S.uid(), v: 1, criado: Date.now(), atualizado: Date.now(), nome: "", descricao: "", retrato: "", nivel: 1, anc: "", sobre: "", sobreRolagem: {}, recursos: {}, ancEsc: {}, ajuste: { mais: "", menos: "" },
+      return { id: S.uid(), v: 1, criado: Date.now(), atualizado: Date.now(), nome: "", descricao: "", retrato: "", nivel: 1, anc: "", sobre: "", sobreRolagem: {}, ancRolagem: {}, recursos: {}, opcoesNivel: {}, ancEsc: {}, ajuste: { mais: "", menos: "" },
         trilhas: { novato: "", especialista: "", mestre: "" }, picks: {}, escolhas: {}, profissoes: [], talentosExtra: [], armas: [], armadura: "", escudo: "",
         equip: [], dinheiro: { co: 0, xp: 0, cc: 0 }, magias: [], tradicoes: [], talEsc: {}, efAtivos: {}, bonusAtivo: {}, religiao: "", conj: {}, notasTal: {}, dano: 0, insanidade: 0, corrupcao: 0, aflicoes: [], bonus: {}, notas: "", usados: {} };
     },
@@ -149,8 +160,22 @@ window.SDL = window.SDL || {};
     const r = { dups: [], escolhasTal: [], feitAuto: [], anc, nivel, atrs: {}, car: { vida: 0, defesa: 0, percepcao: 0, velocidade: 0, poder: 0, cura: 0, tamanho: 0, corrupcao: 0, insanidade: 0 }, ben: [], tal: [], pend: [], idiomas: [] };
     const ben = [];
     const trilhaDe = (tier) => S.byId(S.trilhas, c.trilhas[tier]);
+    r.opcoesNivel = [];
+    const montar = (chave, fonte, lv, extra) => {
+      let tal = lv.tal, car = lv.car, mag = lv.mag;
+      if (lv.escolhaUm) {
+        const nome = (c.opcoesNivel || {})[chave]; const ch = lv.tal.find((x) => x.n === nome && (x.alt || !lv.tal.some((y) => y.alt)));
+        r.opcoesNivel.push({ chave, fonte, opcoes: (lv.tal.some((x) => x.alt) ? lv.tal.filter((x) => x.alt) : lv.tal).map((x) => x.n), det: (lv.tal.some((x) => x.alt) ? lv.tal.filter((x) => x.alt) : lv.tal).map((x) => ({ n: x.n, t: x.t })), escolhido: ch ? ch.n : "" });
+        const temAlt = lv.tal.some((x) => x.alt);
+        tal = (temAlt ? lv.tal.filter((x) => !x.alt) : []).concat(ch ? [ch] : []); car = { ...lv.car };
+        if (ch) { Object.entries(ch.car || {}).forEach(([k, v]) => { car[k] = (car[k] || 0) + v; }); mag = ch.mag || mag; }
+        else r.pend.push({ chave: chave + ":opcao", falta: 1, fonte: fonte + ": escolha um dos benefícios" });
+      }
+      return { chave, fonte, esc: lv.esc, atrFixos: lv.atrFixos, car, idi: lv.idi, tal, mag, feit: lv.feit, ...extra };
+    };
     const sec9 = c.escolhas.sec9 === "secundaria";
     for (const tier of ["novato", "especialista", "mestre"]) {
+      if (tier === "novato" && anc && anc.niveisProprios) continue;
       const t = trilhaDe(tier); if (!t) continue;
       const sec = tier === "mestre" && t.tier === "especialista";
       let entradas = sec ? [[7, 3], [10, 6]].concat(sec9 ? [[9, 9]] : []) : Object.keys(t.niv).map((k) => [+k, +k]);
@@ -159,22 +184,28 @@ window.SDL = window.SDL || {};
         if (alvo > nivel) continue;
         if (tier === "especialista" && src === 9 && c.trilhas.mestre && S.byId(S.trilhas, c.trilhas.mestre) && S.byId(S.trilhas, c.trilhas.mestre).tier === "especialista" && sec9) continue;
         const lv = t.niv[src]; if (!lv) continue;
-        ben.push({ chave: t.id + (sec ? ":sec" : "") + ":" + src, fonte: `${t.nome}${sec ? " (trilha secundária)" : ""} — nível ${src}`, trilha: t, nivel: src, esc: lv.esc, car: lv.car, idi: lv.idi, tal: lv.tal, mag: lv.mag, feit: lv.feit, sec });
+        ben.push(montar(t.id + (sec ? ":sec" : "") + ":" + src, `${t.nome}${sec ? " (trilha secundária)" : ""} — nível ${src}`, lv, { trilha: t, nivel: src, sec }));
       }
     }
-    if (anc && nivel >= 4) {
-      const n4 = sobre ? sobre.nivel4 : anc.nivel4; const opcoes = sobre ? (sobre.nivel4.opcoes || ["talento", "feitico"]) : ["talento", "feitico"];
+    if (anc && anc.niveisProprios) {
+      for (const k of Object.keys(anc.niveisProprios).map(Number).sort((a, b) => a - b)) {
+        if (k > nivel) continue;
+        ben.push(montar("ancp:" + k, `${anc.nome} — nível ${k}`, anc.niveisProprios[k], { proprio: true, nivel: k }));
+      }
+    } else if (anc && nivel >= 4) {
+      const n4 = sobre ? sobre.nivel4 : anc.nivel4; const opcoes = n4.opcoes || ["talento", "feitico"];
       let optou = c.escolhas["anc:4"] || "talento"; if (!opcoes.includes(optou)) optou = opcoes[0];
       const tal4 = optou === "talento" ? [n4.talento] : optou === "base" ? [anc.nivel4.talento] : [];
       ben.push({ chave: "anc:4", fonte: `${sobre ? sobre.nome : anc.nome} — nível 4`, esc: 0, car: n4.car, tal: tal4, ancEscolha: n4.escolha, opcoes, opcao: optou, nomeTalento: n4.talento.n, nomeBase: anc.nivel4.talento.n });
     }
     r.ben = ben;
     // atributos
-    const base = anc ? { ...anc.atr } : { forca: 10, agilidade: 10, intelecto: 10, vontade: 10 };
+    const base = anc ? { ...((anc.atrDados && c.ancRolagem && c.ancRolagem.atr) || anc.atr) } : { forca: 10, agilidade: 10, intelecto: 10, vontade: 10 };
     if (anc && anc.escolhaAtributo && c.ancEsc.atributo) base[c.ancEsc.atributo] += 1;
     if (sobre) Object.entries(sobre.atrDelta || {}).forEach(([k, v]) => { if (base[k] != null) base[k] += v; });
     if (c.ajuste.mais && c.ajuste.menos && c.ajuste.mais !== c.ajuste.menos) { base[c.ajuste.mais] += 1; base[c.ajuste.menos] -= 1; }
     for (const b of ben) {
+      (b.atrFixos || []).forEach((a) => { if (base[a] != null) base[a] += 1; });
       const p = (c.picks[b.chave] || []).slice(0, b.esc);
       p.forEach((a) => { if (base[a] != null) base[a] += 1; });
       if (b.esc > p.length) r.pend.push({ chave: b.chave, falta: b.esc - p.length, fonte: b.fonte });
@@ -219,7 +250,7 @@ window.SDL = window.SDL || {};
     // características
     if (sobre) Object.entries(sobre.carDelta || {}).forEach(([k, v]) => { r.car[k] = (r.car[k] || 0) + v; });
     const A = r.atrs, K = r.car, B = c.bonus;
-    r.vida = A.forca.v + (anc ? anc.vidaBonus : 0) + K.vida + (B.vida || 0);
+    r.vida = A[(anc && anc.vidaDe) || "forca"].v + (anc ? anc.vidaBonus : 0) + K.vida + (B.vida || 0);
     r.cura = Math.floor(r.vida / 4) + K.cura + (B.cura || 0);
     if (sobre && sobre.curaFixa != null) r.cura = sobre.curaFixa;
     r.percepcao = A.intelecto.v + (anc ? anc.percepcao : 0) + K.percepcao + (B.percepcao || 0);
@@ -282,7 +313,8 @@ window.SDL = window.SDL || {};
     [["novato", 1, "Novato"], ["especialista", 3, "Especialista"], ["mestre", 7, "Mestre"]].forEach(([tier, min, nm]) => { if (c.trilhas[tier] && nivel < min) A2("nota", `Trilha de ${nm} escolhida: os benefícios começam no nível ${min} (o nível atual é ${nivel}).`); });
     if (nivel >= 3 && !c.trilhas.especialista) A2("nota", "Nível 3 ou superior sem trilha de Especialista escolhida.");
     if (nivel >= 7 && !c.trilhas.mestre) A2("nota", "Nível 7 ou superior sem trilha de Mestre (ou especialista secundária) escolhida.");
-    if (nivel >= 1 && !c.trilhas.novato) A2("nota", "Sem trilha de Novato escolhida.");
+    if (anc && anc.niveisProprios && c.trilhas.novato) A2("alerta", `${anc.nome} usa os benefícios da própria ancestralidade no lugar da trilha de Novato; a trilha de Novato escolhida está sendo ignorada.`);
+    if (nivel >= 1 && !c.trilhas.novato && !(anc && anc.niveisProprios)) A2("nota", "Sem trilha de Novato escolhida.");
     if (!c.anc) A2("nota", "Ancestralidade não escolhida.");
     if (sobre && anc && sobre.base && !sobre.base.includes(anc.id)) A2("alerta", `${sobre.nome} é uma sobreposição para ${sobre.base.map((id) => (S.byId(S.ancestralidades, id) || { nome: id }).nome).join(", ")}; a ancestralidade-base atual (${anc.nome}) não é uma delas.`);
     for (const tier of ["novato", "especialista", "mestre"]) { const t = S.byId(S.trilhas, c.trilhas[tier]); if (t && t.requer) { const ok = [anc && anc.nome, sobre && sobre.nome].filter(Boolean).some((n) => n.toLowerCase() === String(t.requer).toLowerCase()); if (!ok) A2("alerta", `${t.nome} exige: ${t.requer}. O personagem não atende a esse requisito.`); } }
@@ -291,7 +323,7 @@ window.SDL = window.SDL || {};
   };
 
   /* ---------- Suplementos (ver SUPLEMENTOS.md) ---------- */
-  S.suplementos = [];
+  S.suplementos = []; S.equipInicial = []; S.tradicoesExternas = [];
   const LISTAS = ["ancestralidades", "trilhas", "tradicoesInfo", "feiticos", "feiticosTrilha", "armas", "armaduras", "itens", "religioes"];
   S.fonteDe = (x) => (x && x.fonte) || "Livro Básico";
   S.registrarSuplemento = function (sup) {
@@ -307,6 +339,8 @@ window.SDL = window.SDL || {};
     for (const [cat, lista] of Object.entries(sup.profissoes || {})) S.profissoes[cat] = (S.profissoes[cat] || []).concat(lista.filter((p) => !(S.profissoes[cat] || []).includes(p)));
     for (const [k, lista] of Object.entries(sup.talentosEscolha || {})) S.talentosEscolha[k] = (S.talentosEscolha[k] || []).concat(lista);
     Object.assign(S.efeitos, sup.efeitos || {});
+    (sup.externas || []).forEach((t) => { if (!S.tradicoesExternas.includes(t)) S.tradicoesExternas.push(t); });
+    (sup.equipInicial || []).forEach((e) => S.equipInicial.push({ ...e, fonte }));
     (sup.aflicoes || []).forEach((a) => { if (!S.aflicoes.includes(a)) S.aflicoes.push(a); });
     S.suplementos.push({ id: sup.id, nome: sup.nome, abreviacao: fonte, versao: sup.versao || "1" });
   };

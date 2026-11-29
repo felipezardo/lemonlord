@@ -50,6 +50,16 @@ Este documento é o contrato de trabalho para adicionar qualquer suplemento (anc
 | Requisito de trilha | `requer:"Vampiro"` (extraído de “você precisa ser um …”). Gera aviso, não bloqueia. |
 | Tradição menor / atributo duplo | `{nome,atr:"ambos",menor:true,grauMax:3,nota:<texto verbatim>}`; com `ambos` o site usa o melhor modificador entre Intelecto e Vontade. |
 | Lore | `lore:[{t,x}]` com seções descritivas/regras da ancestralidade (texto verbatim, exceto tabelas aleatórias). |
+| **Ancestralidade com níveis próprios** (ex.: Jotun) | `niveisProprios:{"1":{n,esc,car,tal,mag?},...}` no mesmo formato das trilhas; substitui a trilha de Novato e o nível 4 padrão. |
+| **Escolha de um benefício** | nível com `escolhaUm:true`: os `tal` são alternativas (o texto diz “você ganha um dos seguintes benefícios”); `car`/`mag` da opção “Magia” ficam dentro do próprio talento. |
+| **Atributos por dados** (ex.: Fomoriano, Papão, Warg) | `atrDados:{forca:"1d3+8",…}` (+ `atr` com a média) e `dados:{insanidade:"1d3",corrupcao:"1d3"}`: rolados ao escolher a ancestralidade (botão “Rolar novamente” nas escolhas). |
+| Vida por outro atributo | `vidaDe:"vontade"` (padrão: Força). Atributo inexistente (“Força —”) = 0. |
+| Alternativas em um nível | além de `escolhaUm:true`, cada talento alternativo recebe `alt:true`; os demais do nível são fixos (ex.: Encarnação nível 5). |
+| Observação de nível | `nota:"…"` em níveis próprios (ex.: “Vida +1 na forma natural e +4 na forma encarnada”). |
+| Dependência de outro livro | `externas:["Demonologia",…]` no suplemento: tradições citadas e ainda não definidas; o validador mostra aviso (não erro). |
+| Atributo fixo + escolha | `atrFixos:["forca"]` + `esc:1` (“Aumente a Força em 1 e um segundo atributo em 1”). |
+| Equipamento inicial | `equipInicial:[{titulo,niveis:{Indigente:"…",…}}]` (aba “Inicial” do equipamento). |
+| Religião nova | `religioes:[["Nome",["Tradição 1","Tradição 2","Tradição 3"]]]` |
 | Item sem preço (relíquias) | `{nome,preco:"—",disp:"Relíquia",cat:"Relíquia",desc}` |
 
 ## 4. Regras de automação (o que codificar e como)
@@ -69,6 +79,7 @@ Este documento é o contrato de trabalho para adicionar qualquer suplemento (anc
 - Seleções reversíveis alternam rótulo e estado no lugar (sem recarregar): “Vestir/Tirar”, “Equipar/Retirar”, marcas de uso.
 - Nada de emojis ou ícones decorativos; ícones lineares simples. Bordas em tinta vermelha (`filter: url(#tinta)` / `#rugoso`), cantos retos, animações curtas respeitando `prefers-reduced-motion`.
 - Avisos nunca bloqueiam; usar `calc.avisos` (`alerta`, `nota`, `pendente`).
+- **Restrições pedem confirmação em modal** (`S.confirmarRestricao`): explica a restrição, cita o trecho do livro (verbatim, de `SDL.regras` ou do próprio suplemento) e oferece “Voltar” / “Continuar mesmo assim”. Já cobre: sobreposição de ancestralidade em base incompatível, requisito de trilha, requisito de Força de armadura/arma/escudo, feitiço acima do Poder, magia fora das concessões/restrições (inclui religião), tradição menor, e marcação acima do limite de escolhas. Toda restrição nova de um suplemento deve usar esse padrão e, se o livro tiver o texto da regra, acrescentá-lo a `tools/build_regras.py`.
 
 ## 6. Checklist de entrega
 - [ ] Páginas do suplemento 100% cobertas (lista de páginas × conteúdo).
@@ -88,6 +99,14 @@ Este documento é o contrato de trabalho para adicionar qualquer suplemento (anc
 - `relatorios/<id>.md` — relatório do suplemento (cobertura, contagens, não incluído, pendências).
 
 ## 7. Armadilhas já encontradas (não repetir)
+- **Calha das colunas:** o corte padrão é a metade da página; se as primeiras palavras da coluna direita começam um pouco antes (ex.: x≈303), o texto se mistura. Ajuste por página com `extract_paths.GUTTER.update({pág: x})` no script do suplemento.
+- **Negrito “inline”:** um rótulo fixo (Percepção, Defesa, Vida, Tamanho…) nunca é inline, mesmo que o texto comece em minúscula.
+- **Hifenização entre tokens:** palavras quebradas entre dois blocos de texto só aparecem depois da concatenação; `limpar()` refaz a junção na saída.
+- **Ambiente de trabalho temporário:** gere o zip a cada etapa; scripts, vocabulário e relatórios ficam no projeto.
+- **Rodapé × corpo:** linhas de texto podem chegar a ~740 pt; o filtro não pode cortar em 740. Rodapés decorativos (fonte grande, `top ≥ 742`) e números de página são os únicos descartados. Sempre reauditar o suplemento depois de mexer no filtro.
+- **Fontes decorativas de título** (Stonecross/Athelas-SC): o PDF separa swash e versalete e perde acentos; os títulos são reconstruídos por faixa e os acentos restaurados pelo `vocab.json`. Conferir nomes de trilhas e feitiços.
+- Cabeçalho de feitiço em vários estilos (token único; nome + linha; nome em fonte decorativa + linha). Conferir a contagem por tradição.
+- Subtítulos “trilha de mestre/especialista” no título da trilha: removidos e o nome normalizado.
 - Negrito no meio de frase (`…o talento **Beber Sangue** (veja a seguir)`) vira falso talento: tratar como texto contínuo (`fundir_inline`).
 - Feitiço de trilha dentro do texto de um nível (`ASSOLAR … Requisitos/Área/Duração`) não pode virar talentos; extrair à parte em `feiticosTrilha`.
 - Descrições de trilha podem receber a tabela “Desenvolvimento da História” (linhas que começam com número): filtrar.

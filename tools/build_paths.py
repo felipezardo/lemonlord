@@ -12,16 +12,18 @@ def clean(s):
     s=re.sub(r"([A-Za-zÀ-ú]+)(?:-\s+|\s+-\s+)([a-zà-ú]+)([^\sA-Za-zÀ-ú]*)",_juntar,s)
     s=re.sub(r"(:\s*){2,}",": ",s)
     return re.sub(r"\s+"," ",s).strip()
+def _tit(t):
+    t=re.sub(r"^(?:[-–]\s*)+","",t); t=re.sub(r"(?:\s+[-–])+$","",t); return re.sub(r"\s+[-–]\s+(?=[A-ZÀ-Ú])"," ",t).strip()
 def tokens(pages):
     for pn,ws in run(pages):
         cur=None;buf=[]
         for w in ws:
             k=kind(w)
             if k!=cur:
-                if buf: yield pn,cur,clean(" ".join(buf))
+                if buf: yield pn,cur,(_tit(clean(" ".join(buf))) if cur=='H' else clean(" ".join(buf)))
                 cur=k;buf=[]
             buf.append(w['text'])
-        if buf: yield pn,cur,clean(" ".join(buf))
+        if buf: yield pn,cur,(_tit(clean(" ".join(buf))) if cur=='H' else clean(" ".join(buf)))
 SPECIAL={"Atributos","Características","Idiomas e Profissões"}
 def parse(pages,tier):
     paths={};lvl=None;pending=None;lastpath=None
@@ -32,9 +34,9 @@ def parse(pages,tier):
             lvl["talentos"][-1]["texto"]+=" "+t+((" "+prox) if prox else ""); toks[ix+1]=(toks[ix+1][0],'X',prox) if prox else toks[ix+1]; continue
         if k=='X': continue
         if k=='H':
-            m=re.match(r"^(.*?)\s*(Especialista|Mestre)?\s*Nível\s*(\d+)$",t)
+            m=re.match(r"^(.*?)\s*(Novato|Especialista|Mestre)?\s*Nível\s*(\d+)$",t)
             if m:
-                name=m.group(1).strip()
+                name=m.group(1).strip() or (lastpath or "")
                 for ex in paths:
                     if ex.lower()==name.lower(): name=ex
                 if name==name.lower(): name=name.title().replace(' Das ',' das ')
@@ -44,7 +46,9 @@ def parse(pages,tier):
             else:
                 pending=None
                 if len(t)<40 and not re.match(r"^(Treinamento|Trilhas|Capítulo)",t):
-                    lastpath=t;lvl=None
+                    t2=re.sub(r"\s+trilha de (novato|especialista|mestre)$","",t,flags=re.I)
+                    if t2.isupper(): t2=t2.title().replace(" De "," de ").replace(" Da "," da ").replace(" Do "," do ")
+                    lastpath=t2;lvl=None
         elif k=='B' and lvl is not None:
             if t in SPECIAL: pending=t
             else: pending=t

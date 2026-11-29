@@ -10,6 +10,10 @@ def car(txt):
 NUM={"um":1,"uma":1,"dois":2,"duas":2,"três":3}
 def mag(path,lvl,tx):
     tl=tx.lower(); m={"obrig":0,"esc":0,"restr":None,"solo":False}
+    mp_=re.search(r"aumente seu poder em (\d)",tl)
+    if mp_ and re.search(r"descubra uma tradi[çc][ãa]o e aprenda um feiti[çc]o",tl): m["obrig"]=1;m["esc"]=1;m["solo"]=True;m["poder"]=int(mp_.group(1));return m
+    if re.search(r"escolha uma das seguintes op[çc][õo]es:\s*•[^•]*duas tradi[çc][õo]es[^•]*•[^•]*e aprende um feiti[çc]o[^•]*•[^•]*dois feiti[çc]os",tl):
+        m["obrig"]=1 if re.match(r"\s*você descobre uma tradi[çc][ãa]o associada",tl) else 0; m["esc"]=2; m["rel"]=True; return m
     if re.search(r"descobre uma tradi[çc][ãa]o\. em seguida, fa[çc]a (\w+) escolhas",tl):
         m["obrig"]=1;m["esc"]=NUM.get(re.search(r"fa[çc]a (\w+) escolhas",tl).group(1),3);return m
     if re.search(r"tradi[çc][ãa]o associada à sua religi[ãa]o \(veja[^)]*\)\. em seguida, fa[çc]a (\w+) escolhas",tl):
@@ -20,7 +24,7 @@ def mag(path,lvl,tx):
     mentioned=[t for t in TRAD if re.search(r"\b"+na(t)+r"\b",na(tl))]
     if path=="Druida": m["esc"]=1;m["restr"]=["Vida","Natureza","Primal"];return m
     if mentioned and re.search(r"descobre a tradi",tl): m["esc"]=1;m["restr"]=[mentioned[0]];return m
-    if re.search(r"descobre (uma )?(nova )?tradi[çc][ãa]o",tl): m["esc"]=1;m["rel"]="religi" in tl;return m
+    if re.search(r"descob(re|ra) (uma )?(nova )?tradi[çc][ãa]o",tl): m["esc"]=1;m["rel"]="religi" in tl;return m
     if re.search(r"tradi[çc][ãa]o que já descobriu",tl): m["esc"]=1;return m
     if re.search(r"aprend[ae]? um feiti[çc]o",tl): m["esc"]=1;m["solo"]=True;return m
     return None
@@ -79,7 +83,40 @@ def converter(d,spells=None):
             if not esc and ((t=="novato" and k=="1") or (t=="especialista" and k=="3")): esc=2
             if not esc and t=="mestre" and k=="7": esc=3
             if re.search(r"Vida|Poder",at): cx+=" "+at
-            e={"n":int(k),"esc":esc,"car":car(cx),"idi":v["idiomas"],"tal":tal}
+            cv=car(cx)
+            um=bool(re.search(r"um dos seguintes benef[ií]cios",cx+" "+at)) or any(re.search(r"(?:um|uma) dos seguintes benef[ií]cios:\s*$",x["texto"]) for x in v["talentos"])
+            if um:
+                # alternativas: o jogador escolhe UM dos talentos marcados com alt; os anteriores ao aviso são fixos
+                marcou=bool(re.search(r"um dos seguintes benef[ií]cios",cx+" "+at))
+                for x in v["talentos"]:
+                    nm=x["nome"]
+                    tl_=next((q for q in tal if q["n"]==("Magia" if nm in("Magia","Características Magia","Magia Exorcista") else nm) and q["t"]==x["texto"]),None)
+                    if tl_ is None: continue
+                    if marcou: tl_["alt"]=True
+                    if re.search(r"(?:um|uma) dos seguintes benef[ií]cios:\s*$",x["texto"]): marcou=True
+                if not any(q.get("alt") for q in tal):
+                    for q in tal: q["alt"]=True
+                for tl in tal:
+                    if tl["n"]=="Magia" and tl.get("alt"):
+                        mp2=re.search(r"Aumente seu Poder em (\d)",tl["t"])
+                        if mp2: tl["car"]={"poder":int(mp2.group(1))}
+                        r2=mag(n,k,tl["t"])
+                        if r2: r2.pop("poder",None); tl["mag"]=r2
+                if any(q["n"]=="Magia" and q.get("alt") for q in tal): mg=None
+            elif mg and mg.get("poder"): cv["poder"]=cv.get("poder",0)+mg.pop("poder")
+            else:
+                for x in v["talentos"]:
+                    if x["nome"]=="Magia":
+                        mp2=re.search(r"Aumente seu Poder em (\d)",x["texto"])
+                        if mp2 and not cv.get("poder"): cv["poder"]=int(mp2.group(1))
+            fx=re.search(r"Aumente (?:a|o) (Força|Agilidade|Intelecto|Vontade) em 1 e um segundo atributo em 1",at+" "+cx)
+            fx2=re.search(r"Aumente (?:o |a |seu |sua )?(Força|Agilidade|Intelecto|Vontade) em 1 e (?:o |a |seu |sua )?(Força|Agilidade|Intelecto|Vontade) em 1",at+" "+cx)
+            if fx: esc=1
+            if fx2: esc=0
+            e={"n":int(k),"esc":esc,"car":cv,"idi":v["idiomas"],"tal":tal}
+            if fx2: e["atrFixos"]=[{"Força":"forca","Agilidade":"agilidade","Intelecto":"intelecto","Vontade":"vontade"}[g] for g in fx2.groups()]
+            if fx: e["atrFixos"]=[{"Força":"forca","Agilidade":"agilidade","Intelecto":"intelecto","Vontade":"vontade"}[fx.group(1)]]
+            if um: e["escolhaUm"]=True
             if mg: e["mag"]=mg
             if (n,k) in spells: e["feit"]=spells[(n,k)]
             elif feit: e["feit"]=feit
