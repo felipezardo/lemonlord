@@ -102,6 +102,8 @@ Este documento é o contrato de trabalho para adicionar qualquer suplemento (anc
 - **Calha das colunas:** o corte padrão é a metade da página; se as primeiras palavras da coluna direita começam um pouco antes (ex.: x≈303), o texto se mistura. Ajuste por página com `extract_paths.GUTTER.update({pág: x})` no script do suplemento.
 - **Negrito “inline”:** um rótulo fixo (Percepção, Defesa, Vida, Tamanho…) nunca é inline, mesmo que o texto comece em minúscula.
 - **Hifenização entre tokens:** palavras quebradas entre dois blocos de texto só aparecem depois da concatenação; `limpar()` refaz a junção na saída.
+- **Nomes de classe CSS:** nunca reutilizar um nome entre componentes (`.marca` serviu ao logotipo e às caixinhas de uso, e o logotipo quebrou). Prefixar por componente (`logo-site`, `marca-uso`…).
+- **Responsividade:** a barra é uma grade (esquerda | navegação | tema; no celular, duas linhas com a navegação em colunas iguais, sem rolagem lateral). Cartões usam `minmax(min(100%, Npx), 1fr)`. Antes de entregar uma etapa, rode a varredura de estouro horizontal nas larguras 320, 390, 768 e 1280.
 - **Ambiente de trabalho temporário:** gere o zip a cada etapa; scripts, vocabulário e relatórios ficam no projeto.
 - **Rodapé × corpo:** linhas de texto podem chegar a ~740 pt; o filtro não pode cortar em 740. Rodapés decorativos (fonte grande, `top ≥ 742`) e números de página são os únicos descartados. Sempre reauditar o suplemento depois de mexer no filtro.
 - **Fontes decorativas de título** (Stonecross/Athelas-SC): o PDF separa swash e versalete e perde acentos; os títulos são reconstruídos por faixa e os acentos restaurados pelo `vocab.json`. Conferir nomes de trilhas e feitiços.

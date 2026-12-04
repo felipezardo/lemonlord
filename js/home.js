@@ -22,8 +22,8 @@
             h("button", { class: "btn peq perigo", onclick: async () => { if (await S.confirmar("Excluir ficha", `Excluir "${f.nome || "Sem nome"}" permanentemente? Exporte antes se quiser guardar uma cópia.`, "Excluir", true)) { S.fichas.excluir(f.id); render(); } } }, "Excluir")));
       };
       return h("div", { class: "home" },
-        h("header", { class: "barra" }, h("div", { class: "marca" }, h("img", { src: "assets/icon.svg", alt: "", class: "marca-ic" }), h("div", {}, h("h1", {}, "Shadow of the Demon Lord"), h("small", {}, "Fichas de personagem"))),
-          h("nav", { class: "nav", "aria-label": "Ferramentas" }, h("button", { class: "nav-b", onclick: () => S.painelDados() }, "Dados"), S.tema.botao())),
+        h("header", { class: "barra barra-home" }, h("div", { class: "logo-site" }, h("img", { src: "assets/icon.svg", alt: "", class: "marca-ic" }), h("div", {}, h("h1", {}, "Shadow of the Demon Lord"), h("small", {}, "Fichas de personagem"))),
+          h("nav", { class: "nav", "aria-label": "Ferramentas" }, h("button", { class: "nav-b", onclick: () => S.painelDados() }, "Dados")), S.tema.botao()),
         h("main", { class: "home-corpo" },
           h("div", { class: "home-titulo" }, h("h2", {}, "Seus personagens"), h("p", {}, fichas.length ? fichas.length + (fichas.length === 1 ? " ficha guardada" : " fichas guardadas") : "Nenhuma ficha ainda")),
           h("div", { class: "home-acoes" },

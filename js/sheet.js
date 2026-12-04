@@ -413,12 +413,12 @@
       rots.forEach(([sel, r]) => { const el = ficha.querySelector(sel); const alvo = el && (el.classList.contains("p") ? el : el.closest(".p")); if (alvo) alvo.dataset.rot = r; });
       const bs = ficha.querySelectorAll(".btn-campo"); ["Ancestralidade", "Novato", "Especialista", "Mestre"].forEach((r, i) => bs[i] && (bs[i].closest(".p").dataset.rot = r));
       ficha.querySelector(".btn-campo").closest(".p").append(h("label", { class: "so-mobile" }, "Nível ", numIn(f.nivel, (v) => mut(() => (f.nivel = Math.max(0, Math.min(10, v)))), { min: 0, max: 10, rotulo: "Nível do personagem" })));
-      const barra = h("header", { class: "barra" },
+      const barra = h("header", { class: "barra barra-ficha" },
         h("div", { class: "barra-esq" }, h("a", { class: "voltar", href: "#/" }, h("span", { html: S.icone.voltar }), "Fichas"),
           h("div", { class: "marca-mini" }, h("img", { src: "assets/icon.svg", alt: "" }), h("span", {}, f.nome || "Personagem sem nome"))),
         h("nav", { class: "nav", "aria-label": "Ações da ficha" },
           h("button", { class: "nav-b", onclick: () => S.painelDados() }, "Dados"), h("button", { class: "nav-b", onclick: modalDescanso }, "Descanso"), h("button", { class: "nav-b", onclick: modalAjustes }, "Ajustes"),
-          h("button", { class: "nav-b", onclick: modalNotas }, "Notas"), h("button", { class: "nav-b", onclick: () => S.fichas.exportar([f], (f.nome || "ficha") + ".sdl.json") }, "Exportar"), S.tema.botao()));
+          h("button", { class: "nav-b", onclick: modalNotas }, "Notas"), h("button", { class: "nav-b", onclick: () => S.fichas.exportar([f], (f.nome || "ficha") + ".sdl.json") }, "Exportar")), S.tema.botao());
       const frag = document.createDocumentFragment();
       frag.append(barra, h("main", { class: "ficha-wrap" }, ficha, h("p", { class: "rodape-ficha" }, "Layout inspirado na ficha do Livro Básico de Shadow of the Demon Lord. Clique nos círculos de atributos para rolar desafios.")));
       return frag;
